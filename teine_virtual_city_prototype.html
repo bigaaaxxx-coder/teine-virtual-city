@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Teine Virtual City — Prototype 01</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#c9d5dd;font-family:system-ui,-apple-system,sans-serif}
+#view{position:fixed;inset:0}
+#hud{position:fixed;left:12px;top:12px;z-index:3;color:#fff;background:#13202dcc;padding:12px 14px;border-radius:14px;font-size:14px;max-width:75vw}
+#hud b{display:block;font-size:17px;margin-bottom:4px}
+#help{opacity:.85;font-size:12px}
+#touch{position:fixed;bottom:20px;left:20px;z-index:4;display:grid;grid-template-columns:54px 54px 54px;grid-template-rows:54px 54px;gap:5px}
+#touch button,#look button{border:1px solid #ffffff55;background:#172c42bb;color:white;border-radius:14px;font-size:23px;touch-action:none}
+#touch .blank{visibility:hidden}
+#look{position:fixed;bottom:24px;right:20px;z-index:4;display:flex;gap:8px}
+#look button{width:55px;height:55px}
+#note{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);color:#fff;background:#172c42aa;padding:5px 10px;border-radius:8px;font-size:11px;z-index:3;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="hud"><b>手稲バーチャルシティ</b><div>Prototype 01 · 雪の街</div><div id="help">PC: WASD / 矢印 · マウスで視点<br>スマホ: ボタンで移動、左右で視点</div></div>
+<div id="touch">
+<button class="blank"></button><button data-move="f">▲</button><button class="blank"></button>
+<button data-move="l">◀</button><button data-move="b">▼</button><button data-move="r">▶</button>
+</div>
+<div id="look"><button id="left">↶</button><button id="right">↷</button></div>
+<div id="note">試作の街です。実際の手稲区の地図データはまだ未導入。</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xb8cbd8);scene.fog=new THREE.Fog(0xb8cbd8,45,180);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,300);camera.position.set(0,1.65,9);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;document.getElementById('view').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xeaf5ff,0x7b8790,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(-30,50,20);sun.castShadow=true;scene.add(sun);
+function mat(c){return new THREE.MeshStandardMaterial({color:c,roughness:.92})}
+const snow=mat(0xe7edf0),road=mat(0x424951),sidewalk=mat(0xc4cbd0),buildingMats=[mat(0xc9c1b5),mat(0xd5d8d9),mat(0x9eabb5),mat(0xb6a99c),mat(0x8798a5),mat(0xd2c6b7)];
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),snow);ground.rotation.x=-Math.PI/2;ground.position.y=-.06;ground.receiveShadow=true;scene.add(ground);
+// simple grid of roads and blocks
+for(let z=-60;z<=60;z+=30){let r=new THREE.Mesh(new THREE.BoxGeometry(180,.08,8),road);r.position.set(0,.02,z);scene.add(r);
+ for(let x=-80;x<=80;x+=30){let cross=new THREE.Mesh(new THREE.BoxGeometry(8,.08,180),road);cross.position.set(x,.02,0);scene.add(cross);}}
+function box(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y+h/2,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function house(x,z,w,d,h,m){
+ box(w,h,d,m,x,0,z);
+ // roof cap
+ box(w+0.4,.25,d+0.4,mat(0x56626d),x,h,z);
+ // windows on front facing camera (z+)
+ let win=mat(0x526b7b);
+ for(let xx=x-w*.27;xx<x+w*.27;xx+=w*.54){for(let yy=1.2;yy<h-0.5;yy+=2.3){let q=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.65,w*.22),.9,.06),win);q.position.set(xx,yy,z+d/2+.04);scene.add(q);}}
+}
+for(let bz=-45;bz<=45;bz+=30){for(let bx=-45;bx<=45;bx+=30){
+ if(Math.abs(bx)<13||Math.abs(bz)<13)continue;
+ let w=8+Math.random()*6,d=8+Math.random()*6,h=5+Math.random()*12;
+ house(bx+(Math.random()*3-1.5),bz+(Math.random()*3-1.5),w,d,h,buildingMats[Math.floor(Math.random()*buildingMats.length)]);
+}}
+for(let z=-55;z<=55;z+=15){if(Math.abs(z)<8)continue;box(1.2,3.5,1.2,mat(0x697782),-12,z-1,0);}
+// sidewalk strips alongside main roads
+for(let z=-60;z<=60;z+=30){let s=new THREE.Mesh(new THREE.BoxGeometry(180,.12,1.5),sidewalk);s.position.set(0,.12,z+5);scene.add(s);s.position.z=z-5;}
+let yaw=0,pitch=0;const keys={};let moving={f:false,b:false,l:false,r:false};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true});addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+document.querySelectorAll('[data-move]').forEach(b=>{let k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();moving[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>moving[k]=false))});
+document.getElementById('left').addEventListener('pointerdown',()=>yaw+=.22);
+document.getElementById('right').addEventListener('pointerdown',()=>yaw-=.22);
+renderer.domElement.addEventListener('pointerdown',()=>{if(innerWidth>700)renderer.domElement.requestPointerLock?.()});
+addEventListener('mousemove',e=>{if(document.pointerLockElement){yaw-=e.movementX*.002;pitch-=e.movementY*.002;pitch=Math.max(-1,Math.min(1,pitch))}});
+function animate(){requestAnimationFrame(animate);let f=keys.w||keys.arrowup||moving.f,b=keys.s||keys.arrowdown||moving.b,l=keys.a||keys.arrowleft||moving.l,r=keys.d||keys.arrowright||moving.r;let speed=.13;let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(f)camera.position.addScaledVector(forward,speed);if(b)camera.position.addScaledVector(forward,-speed);if(l)camera.position.x-=speed;if(r)camera.position.x+=speed;camera.position.x=Math.max(-82,Math.min(82,camera.position.x));camera.position.z=Math.max(-82,Math.min(82,camera.position.z));camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;renderer.render(scene,camera)}
+animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
